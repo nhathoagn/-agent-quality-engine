@@ -1,0 +1,6 @@
+# Context và vòng đời worker
+
+1. Theo `r.Context()` qua service, client và query. Xác định deadline cha, timeout từng I/O và nơi gọi `cancel` trên cả đường lỗi. Không thay context của request bằng background để bỏ qua hủy. Mỗi vòng retry phải có giới hạn và đường thoát khi `Done()` đóng.
+2. Với mỗi goroutine, xác định ai khởi chạy, ai gửi/đóng channel, cách ngắt khi gửi hoặc nhận bị chặn và ai đợi kết thúc. Kiểm thứ tự Add/Wait, khóa quanh cùng dữ liệu dùng chung, đường unlock và quyền sở hữu buffer. Dừng timer/ticker, đóng body, rows và tài nguyên kể cả khi trả về sớm.
+3. Test bằng tín hiệu worker đã bắt đầu, hủy request rồi đợi tín hiệu hoàn tất từ chính worker trong thời hạn hữu hạn. Kiểm không ghi response thành công sau hủy. Handler trả về không đủ nếu còn goroutine tách riêng; đợi cả chúng. Không dùng sleep để đoán thứ tự.
+4. `race: conditional` chỉ là đề xuất. Kiểm GOOS/GOARCH, CGO_ENABLED, toolchain và compiler phù hợp trong môi trường đã duyệt. Khi hỗ trợ mới chạy `go test -race -count=1 .` ở package đã xét. `unavailable`, thiếu hỗ trợ hoặc chưa chạy thì ghi thiếu bằng chứng, không cài công cụ hay đổi cấu hình. Race xanh chỉ bao phủ các truy cập đã thực thi; không chứng minh không leak, deadlock hoặc hủy đúng.

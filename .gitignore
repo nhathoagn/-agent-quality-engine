@@ -1,0 +1,7 @@
+node_modules/
+*.tgz
+.fe-kit/handoff.md
+.fe-kit/handoff.approved
+.env
+.env.*
+!.env.example
