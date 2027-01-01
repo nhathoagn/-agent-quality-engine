@@ -9,7 +9,7 @@ import test from 'node:test';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const omp = new URL('../extensions/agent-quality-engine.mjs', import.meta.url).href;
 
-test('all three transports isolate identical IDs, preserve failed edits and never block on store errors', t => {
+function workspace(t) {
   const home = mkdtempSync(join(tmpdir(), 'aqe-hosts-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const cwd = join(home, 'project');
@@ -24,7 +24,74 @@ test('all three transports isolate identical IDs, preserve failed edits and neve
     return result.stdout;
   }
   const cli = (...args) => JSON.parse(send([join(root, 'cli.mjs'), ...args]));
-  const { token } = cli('start');
+  return { cwd, cli, send, token: cli('start').token };
+}
+
+test('OMP links children, restores history and distinguishes blocked, missing and failed outcomes', t => {
+  const { cli, send, token } = workspace(t);
+  send(['--input-type=module', '-e', `
+    import activate from '${omp}';
+    const handlers = new Map();
+    activate({ on: (name, fn) => handlers.set(name, fn) });
+    function session(id, parent, messages = []) {
+      const ctx = {
+        cwd: process.cwd(),
+        agent: { kind: parent ? 'sub' : 'main', id, parentId: parent },
+        sessionManager: {
+          getSessionId: () => 'PRIVATE_session_' + id, getSessionFile: () => '/PRIVATE/' + id,
+          getHeader: () => ({ parentSession: '/PRIVATE/' + parent }), getEntries: () => messages,
+        },
+      };
+      const emit = (name, payload = {}) => handlers.get(name)(payload, ctx);
+      emit('session_start');
+      return emit;
+    }
+    const main = session('PRIVATE_main', null, [{ type: 'model_change' }]);
+    const child = session('PRIVATE_child', 'PRIVATE_main');
+    const call = { toolCallId: 'PRIVATE_call', toolName: 'bash' };
+    main('tool_call', call);
+    child('tool_call', call);
+    child('turn_end', { toolResults: [{ ...call, isError: true,
+      content: [{ type: 'text', text: 'evidence-guard: commit blocked (PRIVATE)' }] }] });
+    child('agent_end', { messages: [{ role: 'assistant', stopReason: 'error' }] });
+    main('tool_result', { ...call, isError: false });
+    main('turn_end', { toolResults: [{ ...call, isError: true }] });
+    main('agent_end', { messages: [{ role: 'assistant', stopReason: 'stop' }] });
+    const resumed = session('PRIVATE_main', null, [{ type: 'message' }]);
+    for (const toolCallId of [undefined, null, '', ' ', NaN, -1, 0]) resumed('tool_call', { toolCallId });
+    resumed('tool_call', { ...call, toolCallId: 'PRIVATE_unfinished' });
+    resumed('agent_end', { messages: [{ role: 'assistant', stopReason: 'aborted' }] });
+    resumed('session_shutdown');
+  `], token);
+  const events = cli('history', token).attempts[0].events;
+  assert.ok(!JSON.stringify(events).includes('PRIVATE'));
+  const one = kind => {
+    const matches = events.filter(e => e.kind === kind);
+    assert.equal(matches.length, 1, kind);
+    return matches[0];
+  };
+  const main = one('turn.end');
+  const child = one('turn.error');
+  assert.ok(main.agentId && child.agentId);
+  assert.equal(child.parentAgentId, main.agentId);
+  assert.notEqual(child.agentId, main.agentId);
+  assert.equal(one('session.resume').sessionId, main.sessionId);
+  assert.equal(one('turn.cancel').agentId, main.agentId);
+  assert.equal(child.failed, true);
+  assert.equal(one('tool.blocked').failed, true);
+  assert.equal(one('tool.end').failed, false);
+  assert.equal(one('tool.missing').failed, null);
+  const starts = events.filter(e => e.kind === 'tool.start' && e.callId);
+  assert.equal(events.filter(e => e.kind === 'tool.start' && !e.callId).length, 7);
+  assert.equal(starts.length, 3);
+  for (const { callId } of starts) {
+    assert.ok(callId);
+    assert.equal(events.filter(e => e.callId === callId).length, 2);
+  }
+});
+
+test('all three transports isolate identical IDs, preserve failed edits and never block on store errors', t => {
+  const { cwd, cli, send, token } = workspace(t);
   const call = { name: 'edit_file', id: 'PRIVATE_call', args: { Path: 'PRIVATE_path' } };
   const run = key => {
     for (const phase of ['pre', 'post']) {

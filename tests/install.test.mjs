@@ -98,6 +98,18 @@ function lifecycle(home, archive, managed) {
   }
 
   install();
+  const draft = cli(['qa-draft'], { ticket: 'DEMO', description: 'Input: {"status":0}\nActual: HTTP 200' });
+  assert.equal(draft.status, 'NEEDS_INPUT');
+  assert.ok(draft.gaps.includes('F01:MISSING_EXPECTED'));
+  const url = 'http://127.0.0.1:4567/';
+  const control = url + 'api';
+  const [locked] = cli(['browser-plan'], {
+    mode: 'collection', urls: [url, control, url + 'health'], buildUrl: url + 'health', buildField: 'commit',
+    scope: { role: 'guest', dataset: 'demo', locale: 'en-US', timezoneId: 'UTC', viewport: { width: 800, height: 600 } },
+    screens: { summary: { role: 'detail', selector: 'strong', path: ['name'], dom: true } },
+    cases: [{ id: 'Name', screen: 'summary', url, control, requests: [control], expected: { status: 200, rows: ['A'] } }],
+  });
+  assert.equal(locked.expected.domMatches, true);
   emit();
   assert.ok(!existsSync(join(home, '.aqe')));
   const run = cli(['start', 'DEMO']);
@@ -158,6 +170,9 @@ test('offline package: P1 data upgrade and saved-tree rollback, not a historical
   const root = mkdtempSync(join(tmpdir(), 'aqe install-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const archive = pack(root);
+  for (const guide of ['qa-ticket', 'aqe-collection']) {
+    assert.ok(archive.files.some(file => file.path === `docs/features/${guide}.md`));
+  }
   await t.test('standalone AGY, Claude and OMP adapters', () => lifecycle(join(root, 'native'), archive, false));
   await t.test('mykit AGY plugin and Claude skills alongside native Claude and OMP adapters', {
     skip: !existsSync(mykit) && 'optional sibling my-hasness not present',

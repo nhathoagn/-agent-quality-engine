@@ -9,7 +9,7 @@ import { exclusive, latest } from './checkpoint.mjs';
 import { pilotConditions } from './rollout.mjs';
 
 const lifetime = 30 * 86400000;
-const base = join(homedir(), '.aqe', 'runs');
+const base = join(realpathSync(homedir()), '.aqe', 'runs');
 const validId = value => /^[a-f0-9]{32}$/.test(value);
 const statuses = ['open', 'cancel', 'done'];
 

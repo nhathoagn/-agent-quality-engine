@@ -4,7 +4,7 @@
   "description": "Opt-in local agent diagnostics, QA, framework profiles and controlled demo coordination.",
   "files": [
     ".claude-plugin/plugin.json", "plugin.json", "hooks.json", "hooks", "extensions", "adapters",
-    "cli.mjs", "core", "profiles", "skills", "tasks/*.md", "README.md"
+    "cli.mjs", "core", "profiles", "skills", "tasks/*.md", "docs/features/*.md", "README.md"
   ],
   "author": {
     "name": "Agent Quality Engine contributors"
@@ -14,11 +14,16 @@
   "engines": {
     "node": ">=18"
   },
+  "devDependencies": {
+    "playwright": "1.66.1"
+  },
   "scripts": {
     "test": "node --test tests/probe.test.mjs tests/events.test.mjs tests/store.test.mjs tests/host-parity.test.mjs tests/feedback.test.mjs tests/metrics.test.mjs tests/oracle.test.mjs tests/approval.test.mjs tests/verdict.test.mjs",
     "test:coordination": "node --test tests/routing.test.mjs tests/orchestration.test.mjs tests/agy-routing.test.mjs tests/workflows.test.mjs",
     "test:pilot": "node --test tests/proposal.test.mjs tests/comparison.test.mjs tests/rollout.test.mjs",
     "test:go": "node --test tests/go-profile.test.mjs tests/go-results.test.mjs tests/go-checks.test.mjs tests/go-demo.test.mjs",
+    "setup:chromium": "playwright install chromium --only-shell",
+    "setup:browser": "npm ci --prefix tests/filter --ignore-scripts --no-audit --no-fund && npm run setup:chromium",
     "test:browser": "node --test tests/browser-policy.test.mjs tests/browser-report.test.mjs tests/filter.spec.mjs",
     "test:profiles": "node --test tests/laravel.test.mjs tests/profiles.test.mjs",
     "test:install": "node --test tests/install.test.mjs",

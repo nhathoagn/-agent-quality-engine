@@ -6,7 +6,7 @@ import { digest, identifier } from './oracle.mjs';
 
 const registry = process.platform === 'win32'
   ? 'C:\\Program Files\\AgentQualityEngine\\reviewers.json'
-  : '/etc/agent-quality-engine/reviewers.json';
+  : process.platform === 'darwin' ? '/private/etc/agent-quality-engine/reviewers.json' : '/etc/agent-quality-engine/reviewers.json';
 
 function machineRegistry() {
   const paths = [dirname(registry), registry];
@@ -52,23 +52,45 @@ function publicKey(entry, role) {
   return key;
 }
 
+function resolvePair(actor, reviewer, trusted) {
+  if (actor === reviewer) return { status: 'SAME_IDENTITY' };
+  try {
+    const keys = trusted === undefined ? machineRegistry() : trusted;
+    if (!keys) return { status: 'REGISTRY_UNAVAILABLE' };
+    if (!Object.hasOwn(keys, actor) || !Object.hasOwn(keys, reviewer)) return { status: 'NOT_ENROLLED' };
+    const dev = keys[actor];
+    const qa = keys[reviewer];
+    if (dev?.disabled || qa?.disabled) return { status: 'DISABLED' };
+    if (dev?.personId !== undefined || qa?.personId !== undefined) {
+      if (identifier(dev.personId) === identifier(qa.personId)) return { status: 'SAME_IDENTITY' };
+    }
+    const actorKey = publicKey(dev, 'actor');
+    const reviewerKey = publicKey(qa, 'reviewer');
+    if (actorKey.equals(reviewerKey)) return { status: 'SAME_KEY' };
+    return { status: 'READY', actorKey, reviewerKey };
+  } catch (error) {
+    return { status: error.code === 'ENOENT' || error.code === 'EACCES' ? 'REGISTRY_UNAVAILABLE' : 'INVALID_REGISTRY' };
+  }
+}
+
+export function checkReviewers(request) {
+  const { status } = resolvePair(identifier(request.actor), identifier(request.reviewer));
+  return { ready: status === 'READY', status };
+}
+
 export function approval(record, request, trusted) {
   const actor = identifier(request.actor);
   const reviewer = identifier(request.reviewer);
   const message = 'AQE:review:v1:' + digest({ actor, reviewer, record });
-  const denied = { message, verified: false };
-  if (actor === reviewer || !request.actorSignature || !request.reviewerSignature ||
-      Object.hasOwn(request, 'role') || Object.hasOwn(request, 'verified')) return denied;
-  try {
-    const keys = trusted === undefined ? machineRegistry() : trusted;
-    if (!keys || !Object.hasOwn(keys, actor) || !Object.hasOwn(keys, reviewer)) return denied;
-    const dev = publicKey(keys[actor], 'actor');
-    const qa = publicKey(keys[reviewer], 'reviewer');
-    if (dev.equals(qa)) return denied;
-    const valid = (key, signature) => typeof signature === 'string' && /^[A-Za-z0-9+/]{86}==$/.test(signature)
-      && verify(null, Buffer.from(message), key, Buffer.from(signature, 'base64'));
-    return { message, verified: valid(dev, request.actorSignature) && valid(qa, request.reviewerSignature) };
-  } catch {
-    return denied;
+  const denied = status => ({ message, verified: false, status });
+  if (Object.hasOwn(request, 'role') || Object.hasOwn(request, 'verified')) return denied('INVALID_REQUEST');
+  const pair = resolvePair(actor, reviewer, trusted);
+  if (pair.status !== 'READY') return denied(pair.status);
+  if (!request.actorSignature || !request.reviewerSignature) return denied('PENDING_SIGNATURES');
+  const valid = (key, signature) => typeof signature === 'string' && /^[A-Za-z0-9+/]{86}==$/.test(signature)
+    && verify(null, Buffer.from(message), key, Buffer.from(signature, 'base64'));
+  if (!valid(pair.actorKey, request.actorSignature) || !valid(pair.reviewerKey, request.reviewerSignature)) {
+    return denied('INVALID_SIGNATURE');
   }
+  return { message, verified: true, status: 'VERIFIED' };
 }

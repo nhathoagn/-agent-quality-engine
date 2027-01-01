@@ -15,6 +15,21 @@ function signed(input, actor, reviewer) {
     reviewerSignature: sign(null, message, reviewer.privateKey).toString('base64') };
 }
 
+test('a disabled reviewer or a second key for the same person cannot approve', () => {
+  const proof = signed(request, dev, qa);
+  const enrolled = {
+    alice: { ...trusted.alice, personId: 'one' },
+    bob: { ...trusted.bob, personId: 'two' },
+  };
+  assert.equal(approval(record, proof, enrolled).verified, true);
+  for (const change of [{ disabled: true }, { personId: 'one' }, { key: pem(dev) }, { role: 'actor' }]) {
+    assert.equal(approval(record, proof, { ...enrolled, bob: { ...enrolled.bob, ...change } }).verified, false);
+  }
+  for (const personId of [undefined, null, '', ' ', NaN, -1, 0]) {
+    assert.equal(approval(record, proof, { ...enrolled, bob: { ...trusted.bob, personId } }).verified, false);
+  }
+});
+
 test('offline approval requires two enrolled identities, distinct keys and a matching review dossier', () => {
   const proof = signed(request, dev, qa);
   assert.equal(approval(record, proof, trusted).verified, true);

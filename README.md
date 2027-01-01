@@ -1,6 +1,6 @@
 # Agent Quality Engine 0.2.0 — local preview
 
-Node ≥18. Không cần cài dependency để chạy CLI. Gói private, không publish; không tự điều phối host, thay guard hoặc cấp quyền. Chạy thử trên repo demo không chứa dữ liệu thật. [Ma trận 0.1.0](tasks/host-matrix.md) là bằng chứng lịch sử, không xác nhận bản này.
+Node ≥18 cho CLI cơ bản, không cần cài dependency. Quan sát trình duyệt cần Node ≥20 và Playwright. Gói private, không publish; không tự điều phối host, thay guard hoặc cấp quyền. Chạy thử trên repo demo không chứa dữ liệu thật. [Ma trận host](tasks/host-matrix.md) phân biệt kiểm tra local với bằng chứng lịch sử.
 
 ## Cài sạch
 
@@ -26,7 +26,32 @@ Chọn **một** cách nạp mỗi thành phần, trong profile thử nghiệm. 
 | Claude Code | `claude plugin validate $plugin --json`, khởi động với `--plugin-dir $plugin`. | Sync skill không cài hook. Tránh nạp skill lần hai: dùng plugin trực tiếp với kit tắt nếu cần hook. |
 | OMP | Thêm `-e "$plugin/extensions/agent-quality-engine.mjs" --skill "$plugin/skills"` khi khởi động. | Không suy từ cấu hình Pi sang OMP. Nạp tường minh, không đăng ký extension hai lần. |
 
-mykit tùy chọn: đặt gói đúng đường dẫn `../agent-quality-engine` tương đối với `my-hasness`, bật kit local `agent-quality-engine` trong bản cấu hình thử và chạy sync hiện có của manager cho host tương ứng. Gặp xung đột thì dừng. Không xóa plugin do người dùng quản lý. Nếu chỉ cần CLI, bỏ qua toàn bộ bước nạp host.
+mykit tùy chọn: đặt AQE cạnh `my-hasness` trong `../-agent-quality-engine` hoặc `../agent-quality-engine` (ưu tiên tên có dấu `-` đầu). Chạy `mykit enable agent-quality-engine`. Trước khi đăng ký, đặt `{"enabled":true,"maxReworks":1}` trong `.aqe.json` ở Git root đã duyệt. Không để file untracked. `mykit aqe` trả `READY` khi bật, `OFF` khi tắt. Gặp xung đột thì dừng. Dùng `mykit disable agent-quality-engine` để gỡ liên kết do mykit quản lý.
+
+### Tự kiểm khi làm một mình
+
+Sau `stop TOKEN done`, dùng token của attempt cuối trong cùng worktree. Không cần registry cho run chưa ký. Chọn một trong hai cách:
+
+```sh
+mykit aqe qa-solo "$TOKEN" md "$TICKET"
+node "$AQE" qa-solo "$TOKEN" json "$TICKET"
+```
+
+Xem `solo.result`, `solo.failed`, `solo.unresolved` và `solo.action`. `PASS` chỉ là kết quả tự kiểm. Solo không ghi chữ ký, không đổi `verdict`, không cho phép commit. Exit 0 chỉ cho biết đã xuất báo cáo. Xem [quy trình và các trạng thái](docs/features/qa-ticket.md#tự-kiểm-solo).
+
+## QA và trình duyệt từ gói đã giải nén
+
+- [Nháp, xác nhận và so sánh ticket](docs/features/qa-ticket.md): `qa-draft`, `qa-confirm`, `qa-report` và `qa-compare`. Không tự xác nhận bản nháp. So sánh hai báo cáo không thay thế phê duyệt.
+- [Cấu hình màn và kiểm tra build](docs/features/aqe-collection.md): `browser-plan` kiểm cấu hình mà không mở trình duyệt. `browser-preflight` và `browser-filter --preflight` cần Chromium và plan local đã duyệt.
+
+Nếu được phép tải dependency, đứng trong thư mục `package` **mới giải nén**, ngoài worktree đích, rồi chạy:
+
+```sh
+npm install --include=dev --ignore-scripts --no-audit --no-fund
+npm run setup:chromium
+```
+
+Đặt `PLAYWRIGHT_BROWSERS_PATH` vào thư mục riêng nếu cần cô lập cache; dùng cùng biến khi chạy AQE. Trở về worktree đích trước khi đăng ký. Không dùng `setup:browser` trong gói `.tgz`: lệnh đó dành cho checkout mã nguồn có cả `tests/filter` và cài thêm fixture React. Từ checkout, dùng `npm ci` rồi `npm run setup:browser`.
 
 ## Bật, tắt và chẩn đoán
 

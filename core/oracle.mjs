@@ -45,5 +45,12 @@ export function lockOracle(spec) {
     });
     return { id: r.id, source, blocked: !source || r.conflict === true, cases };
   });
-  return { version: spec.version, environment, requirements };
+  const oracle = { version: spec.version, environment, requirements };
+  if (spec.artifact !== undefined) {
+    const { kind, sha256, commit } = spec.artifact ?? {};
+    if (!['docker', 'release'].includes(kind) || typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(sha256) ||
+        typeof commit !== 'string' || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) throw Error('Invalid artifact pin');
+    oracle.artifact = { kind, sha256, commit };
+  }
+  return oracle;
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import test from 'node:test';
 import { withBrowser } from '../skills/browser/policy.mjs';
@@ -59,6 +60,7 @@ test('only reviewed GETs arrive, even with redirects, hostile HTML, sockets and 
   assert.deepEqual(hits.filter(([, path]) => path !== '/jump'), [
     ['GET', '/', undefined, undefined], ['GET', '/read?status=0', undefined, undefined],
   ]);
-  await assert.rejects(withBrowser({ urls: [`${origin}/`] }, () => { throw Error('private'); }),
-    error => /BLOCKED/.test(error.message) && !error.stack.includes('private'));
+  const marker = randomUUID();
+  await assert.rejects(withBrowser({ urls: [`${origin}/`] }, () => { throw Error(marker); }),
+    error => /BLOCKED/.test(error.message) && !error.stack.includes(marker));
 });

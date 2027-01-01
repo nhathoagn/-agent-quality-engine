@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, readdirSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +17,24 @@ function setup(t) {
   const run = (...args) => JSON.parse(execFileSync(process.execPath, [cli, ...args], { cwd, env, encoding: 'utf8', stdio: 'pipe' }));
   return { home, cwd, env, run };
 }
+
+test('a home alias shares history but a redirected store is rejected', t => {
+  const { home, run, env } = setup(t);
+  const alias = join(home, 'alias');
+  const target = join(home, 'target');
+  mkdirSync(target);
+  symlinkSync(target, alias, 'junction');
+  env.HOME = env.USERPROFILE = alias;
+  const { token } = run('start');
+  env.HOME = env.USERPROFILE = target;
+  assert.equal(run('history', token).status, 'open');
+  const redirected = join(home, 'redirected');
+  mkdirSync(redirected);
+  symlinkSync(join(target, '.aqe'), join(redirected, '.aqe'), 'junction');
+  env.HOME = env.USERPROFILE = redirected;
+  assert.throws(() => run('history', token));
+  assert.throws(() => run('start'));
+});
 
 test('immutable attempts isolate retries, rework, duplicate writers, late completion and cancellation', async t => {
   const { run, env, cwd } = setup(t);

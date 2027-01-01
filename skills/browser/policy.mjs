@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 
-function reviewed(urls) {
+export function reviewed(urls) {
   if (!Array.isArray(urls) || !urls.length) throw Error();
   const allowed = new Set();
   for (const url of urls) {
@@ -75,7 +75,12 @@ export async function withBrowser(options, observe) {
         }
         await route.abort('blockedbyclient');
       });
-      return await observe(await context.newPage());
+      const readJson = async url => {
+        if (!allowed.has(url)) throw Error('Unreviewed URL');
+        const { status, body } = await readOnce(url, controller.signal);
+        return { status, data: JSON.parse(body.toString('utf8')) };
+      };
+      return await observe(await context.newPage(), readJson);
     } finally {
       controller.abort();
       await browser.close();
