@@ -24,9 +24,9 @@ Chọn **một** cách nạp mỗi thành phần, trong profile thử nghiệm. 
 | --- | --- | --- |
 | AGY | `agy plugin validate $plugin --json`, đặt bản giải nén trong `plugins/agent-quality-engine` của profile AGY thử, `agy plugin list --json`. `hooks/hooks.json` dành cho Claude, AGY dùng `hooks.json`. | Sync kit local để quản lý `kit-agent-quality-engine`, không tạo bản thứ hai. |
 | Claude Code | `claude plugin validate $plugin --json`, khởi động với `--plugin-dir $plugin`. | Sync skill không cài hook. Tránh nạp skill lần hai: dùng plugin trực tiếp với kit tắt nếu cần hook. |
-| OMP | Thêm `-e "$plugin/extensions/agent-quality-engine.mjs" --skill "$plugin/skills"` khi khởi động. | Không suy từ cấu hình Pi sang OMP. Nạp tường minh, không đăng ký extension hai lần. |
+| OMP | Thêm `-e "$plugin/extensions/agent-quality-engine.mjs" --skill "$plugin/skills"` khi khởi động. | Mykit liên kết bằng `omp plugin link`. Không nạp lại extension thủ công. |
 
-mykit tùy chọn: đặt AQE cạnh `my-hasness` trong `../-agent-quality-engine` hoặc `../agent-quality-engine` (ưu tiên tên có dấu `-` đầu). Chạy `mykit enable agent-quality-engine`. Trước khi đăng ký, đặt `{"enabled":true,"maxReworks":1}` trong `.aqe.json` ở Git root đã duyệt. Không để file untracked. `mykit aqe` trả `READY` khi bật, `OFF` khi tắt. Gặp xung đột thì dừng. Dùng `mykit disable agent-quality-engine` để gỡ liên kết do mykit quản lý.
+Với Mykit, `node install.mjs --all` từ thư mục `my-hasness` ưu tiên checkout AQE cạnh Mykit hoặc trong `~/Documents`, nếu thiếu thì tải từ GitHub. Bản cài mới bật Solo trong mọi repo Git, không cần `.aqe.json`. Kiểm tra `mykit aqe`: `READY` cho phép dùng CLI, không có nghĩa đã chạy QA. Dùng `{"enabled":false}` tại `.aqe.json` ở Git root để tắt riêng hoặc `mykit disable agent-quality-engine` để tắt toàn máy. CLI độc lập không cần Mykit.
 
 ### Tự kiểm khi làm một mình
 

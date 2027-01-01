@@ -60,16 +60,19 @@ test('offline mykit sync preserves aliases and exposes exactly one AGY plugin ac
   const claudeDir = join(root, 'claude');
   const workflows = join(labDir, 'runtime/workflows');
   cpSync(join(mykit, 'runtime/workflows'), workflows, { recursive: true });
-  for (const key of ['MYKIT_KITS_FILE', 'MYKIT_STATE_FILE']) {
+  for (const key of ['MYKIT_KITS_FILE', 'MYKIT_STATE_FILE', 'PI_LAB_PLUGINS']) {
     const previous = process.env[key];
     delete process.env[key];
-    t.after(() => { if (previous !== undefined) process.env[key] = previous; });
+    t.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
   }
+  process.env.PI_LAB_PLUGINS = root;
   const manifest = json(join(mykit, 'kits.json'));
   manifest.kits = manifest.kits.filter(kit => [name, 'core-workflows'].includes(kit.name));
   const kit = manifest.kits.find(kit => kit.name === name);
-  assert.equal(kit.enabled, false);
-  assert.equal(kit.type, 'local');
+  kit.enabled = false;
   const sync = () => {
     writeFileSync(join(labDir, 'kits.json'), JSON.stringify(manifest));
     const result = syncAgy({ labDir, agyDir });
